@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Postbik</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root { --bg:#0f0f12; --panel:#18181d; --line:#2a2a31; --text:#ececf1; --muted:#8e8e99; --red:#9e1b25; --red2:#c42a36; --redbg:#3a1216; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system, "Segoe UI", Roboto, Inter, sans-serif; padding:14px 14px 90px; }
+h1 { font-size:19px; margin:4px 0 14px; }
+.field { margin-bottom:16px; }
+label.l { display:block; font-weight:600; margin-bottom:6px; font-size:14px; }
+.hint { color:var(--muted); font-size:13px; }
+input, textarea { width:100%; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; outline:none; }
+input:focus { border-color:var(--red2); }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.kind { display:flex; gap:8px; margin-bottom:16px; }
+.kind button { flex:1; }
+button { font:inherit; cursor:pointer; }
+.seg { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px; }
+.seg.on { background:var(--red); border-color:var(--red2); font-weight:600; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chip { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:999px; padding:6px 11px; font-size:14px; }
+.chip.cat { font-weight:600; }
+.chip.on { background:var(--redbg); border-color:var(--red2); color:#ffd9dc; }
+.chip.open { outline:2px solid var(--red2); }
+.chip .n { background:var(--red); color:#fff; border-radius:999px; padding:0 6px; margin-left:5px; font-size:12px; }
+.chip small { color:var(--muted); }
+.chip.mine::after { content:" ★"; color:var(--red2); }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:8px; }
+.panel-head { display:flex; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:14px; }
+.link { background:none; border:none; color:var(--red2); padding:0; font-size:14px; }
+.summary { margin-top:8px; font-size:14px; }
+.tagsearch { margin-bottom:8px; }
+.addtag { margin-top:10px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.addtag select { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px; font:inherit; }
+.btn { background:var(--red); color:#fff; border:none; border-radius:10px; padding:9px 14px; font-weight:600; }
+.btn.dark { background:var(--panel); border:1px solid var(--line); color:var(--text); }
+.btn.small { padding:6px 10px; font-size:14px; }
+.chipin { display:flex; flex-wrap:wrap; gap:6px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px; }
+.chipin input { flex:1; min-width:120px; border:none; padding:4px 6px; background:transparent; }
+.chipin .chip { background:var(--redbg); border-color:var(--red2); }
+.crow { display:grid; grid-template-columns:1fr 1fr auto; gap:6px; margin-bottom:6px; }
+.x { background:var(--panel); border:1px solid var(--line); color:var(--muted); border-radius:10px; width:40px; }
+.bottom { position:fixed; left:0; right:0; bottom:0; background:var(--bg); border-top:1px solid var(--line); padding:10px 14px; display:flex; gap:8px; }
+.bottom .btn { flex:1; padding:12px; }
+.note { background:var(--redbg); border:1px solid var(--red); border-radius:10px; padding:8px 10px; font-size:13px; margin-bottom:14px; }
+.hidden { display:none !important; }
+</style>
+</head>
+<body>
+<h1>Новый пост</h1>
+<div class="note">Описание и «что нового» бот спросит в чате после формы — там можно писать сколько угодно и с форматированием.</div>
+
+<div class="kind" id="kind">
+  <button class="seg on" data-k="comic">📚 Комикс</button>
+  <button class="seg" data-k="video">🎬 Видео</button>
+  <button class="seg" data-k="game">🎮 Игра</button>
+</div>
+
+<div class="grid2">
+  <div class="field"><label class="l">Название</label><input id="title" maxlength="120" placeholder="Название"></div>
+  <div class="field"><label class="l">Часть/Группа</label><input id="series" maxlength="100" placeholder="Глава (1, 2.5) или группа"></div>
+</div>
+
+<div class="field"><label class="l">Теги</label><div id="tags"></div></div>
+<div class="field"><label class="l">Франшиза</label><div id="franchises"></div></div>
+<div class="field" id="charsField"><label class="l">Персонажи</label><div id="characters"></div></div>
+
+<div id="gameBox" class="hidden">
+  <div class="grid2">
+    <div class="field"><label class="l">Версия</label><input id="version" maxlength="40" placeholder="Например: 0.8b"></div>
+    <div class="field"><label class="l">Движок</label><input id="engine" maxlength="60" placeholder="Ren'Py, Unity…" list="engines"></div>
+  </div>
+  <datalist id="engines"><option>Ren'Py</option><option>Unity</option><option>RPG Maker</option><option>Unreal Engine</option><option>Godot</option><option>HTML</option></datalist>
+  <div class="field"><label class="l">Языки</label><div id="languages"></div></div>
+</div>
+
+<div class="field"><label class="l">Авторство</label><div id="credits"></div></div>
+<div class="field"><label class="l">Ссылка</label><input id="link" type="url" maxlength="500" placeholder="https://… (необязательно)"></div>
+
+<div class="bottom">
+  <button class="btn dark" id="clear" style="flex:0 0 auto">Очистить</button>
+  <button class="btn" id="done">Готово</button>
+</div>
+
+<datalist id="roles"><option>художник</option><option>сценарист</option><option>автор</option><option>переводчик</option><option>редактор</option><option>тайпсеттер</option><option>клинер</option><option>аниматор</option><option>озвучка</option><option>монтаж</option></datalist>
+
+<script>
+// Теги скопированы из базы сайта pornmult. Свои теги хранятся в облаке Telegram (CloudStorage) и видны только тебе.
+const BASE_TAGS = [["Редакция", ["без цензуры", "без текста", "без порно", "3д", "комикс", "манга", "цветная"]], ["Жанр", ["романтика", "драма", "юмор", "ужасы", "повседневность", "фэнтези", "фантазии"]], ["Секс", ["обычный секс", "в первый раз", "скрытный секс", "мастурбация", "сквирт", "буккаке", "презерватив", "секс игрушки", "страпон", "glory hole"]], ["Оральный секс", ["минет", "глубокий минет", "куннилингус", "анилингус"]], ["Проникновение", ["анал", "двойное проникновение", "между грудей", "между ягодиц", "подмышки", "фистинг", "nipple penetration"]], ["Групповой", ["групповой секс", "оргия", "гарем", "много девушек", "много парней", "свингеры"]], ["Ориентация", ["би", "юри", "только юри", "яой", "только яой", "трапы", "футанари", "шимейл", "gender bender"]], ["Размер", ["большие груди", "огромная грудь", "маленькая грудь", "большие попки", "огромный член", "маленький член", "много спермы", "макро", "микро"]], ["Внешность", ["толстушки", "мускулистые", "темнокожие", "веснушки", "волосатые", "татуировки", "пирсинг", "боди-арт"]], ["Типажи", ["милф", "старые", "молодые", "студенты", "учитель и ученик", "горничные", "медсестра", "монашки", "идолы", "гяру", "чирлидеры", "супергерои", "близняшки"]], ["Характер", ["цундере", "яндере", "кудере", "tomboy"]], ["Одежда", ["купальники", "колготки", "чулки", "подвязки", "ночнушка", "прозрачная одежда", "латекс", "кимоно", "униформа", "школьная форма", "спортивная форма", "очки", "косплей", "переодевание"]], ["БДСМ", ["бондаж", "подчинение", "фемдом", "рабыни", "ошейник", "питомец", "кляп", "клизма", "шлепки", "вибратор"]], ["Инцест", ["мать", "отец", "дочь", "сестра", "тетя", "кузина", "бабушка", "дедушка", "внучка", "внук", "племянница", "инсеки", "oyakodon"]], ["Сюжет", ["измена", "имеют парня", "игры на желания", "за деньги", "пьяные", "спящие", "усталость", "психические отклонения"]], ["Фантастика", ["магия", "сверхъестественное", "гипноз", "контроль разума", "mind break", "остановка времени", "обмен телами", "skinsuit", "аугментации", "тентакли"]], ["Расы", ["эльфы", "демоны", "суккуб", "вампиры", "ведьма", "монстры", "орки", "гоблины", "зомби", "роботы", "фурри", "с ушками"]], ["Место", ["в бассейне", "в больнице", "в ванной", "в общественном месте", "публично", "в школе", "в транспорте", "в туалете", "в библиотеке", "в офисе", "горячий источник", "на природе", "пляж"]], ["Съёмка", ["от первого лица", "на камеру", "вебкам", "x-ray", "simulation"]], ["Извращения", ["беременные", "молоко", "золотой дождь", "копро", "куколд", "подглядывание", "эксгибиционизм", "фетиш", "футфетиш", "щекотка", "вздутие живота", "vore", "ahegao", "мерзкий", "запредельное"]]];
+
+const tg = window.Telegram ? Telegram.WebApp : null;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0f0f12'); tg.setBackgroundColor('#0f0f12'); } catch (e) {} }
+const $ = id => document.getElementById(id);
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
+  return el;
+};
+
+// --- хранилище: облако Telegram, если есть, иначе localStorage ---
+const store = {
+  get(key) {
+    return new Promise(res => {
+      if (tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) {
+        tg.CloudStorage.getItem(key, (err, v) => res(err ? (localStorage.getItem(key) || '') : (v || localStorage.getItem(key) || '')));
+      } else res(localStorage.getItem(key) || '');
+    });
+  },
+  set(key, val) {
+    try { localStorage.setItem(key, val); } catch (e) {}
+    if (tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') && val.length <= 4096) tg.CloudStorage.setItem(key, val, () => {});
+  },
+};
+
+let kind = 'comic';
+let custom = []; // [{cat, name}]
+let tree = [];
+const sel = new Set(); // ключи "кат" или "кат/тег"
+let open = null;
+
+function buildTree() {
+  tree = BASE_TAGS.map(([c, subs]) => ({ name: c, subs: subs.map(s => ({ name: s, mine: false })) }));
+  for (const t of custom) {
+    let c = tree.find(x => x.name === t.cat);
+    if (!c) { c = { name: t.cat, subs: [] }; tree.push(c); }
+    if (!c.subs.some(s => s.name.toLowerCase() === t.name.toLowerCase())) c.subs.push({ name: t.name, mine: true });
+  }
+}
+
+// --- выбор тегов (как на сайте: категория, потом подтеги) ---
+const tagBox = $('tags');
+const tSearch = h('input', { class: 'tagsearch', type: 'search', placeholder: 'Найти тег…', autocomplete: 'off' });
+const tCats = h('div', { class: 'chips' });
+const tPanel = h('div');
+const tSum = h('div', { class: 'summary' });
+tagBox.append(tSearch, tCats, tPanel, tSum);
+tSearch.addEventListener('input', renderTags);
+const K = (c, s) => s ? `${c}/${s}` : c;
+
+function toggleCat(c) {
+  if (!sel.has(K(c.name))) { sel.add(K(c.name)); open = c.name; }
+  else if (open !== c.name) open = c.name;
+  else { sel.delete(K(c.name)); c.subs.forEach(s => sel.delete(K(c.name, s.name))); open = null; }
+  renderTags(); save();
+}
+function toggleSub(c, s) {
+  const k = K(c.name, s.name);
+  if (sel.has(k)) sel.delete(k); else { sel.add(k); sel.add(K(c.name)); }
+  renderTags(); save();
+}
+function addCustom(cat, name) {
+  name = name.trim().toLowerCase();
+  if (!name) return;
+  const c = tree.find(x => x.name === cat);
+  if (c && c.subs.some(s => s.name.toLowerCase() === name)) { toggleSub(c, c.subs.find(s => s.name.toLowerCase() === name)); return; }
+  custom.push({ cat, name });
+  store.set('custom_tags', JSON.stringify(custom));
+  buildTree();
+  const cc = tree.find(x => x.name === cat);
+  tSearch.value = '';
+  open = cat;
+  toggleSub(cc, cc.subs.find(s => s.name === name));
+}
+function removeCustom(cat, name) {
+  custom = custom.filter(t => !(t.cat === cat && t.name === name));
+  store.set('custom_tags', JSON.stringify(custom));
+  sel.delete(K(cat, name));
+  buildTree(); renderTags(); save();
+}
+function addRow(defCat) {
+  const inp = h('input', { placeholder: 'Новый тег', style: 'flex:1;min-width:120px' });
+  const catSel = h('select', {}, tree.map(c => h('option', { value: c.name, selected: c.name === defCat }, c.name)));
+  const go = () => addCustom(catSel.value, inp.value);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  return { el: h('div', { class: 'addtag' }, inp, catSel, h('button', { class: 'btn small', onclick: go }, '＋')), inp };
+}
+
+function renderTags() {
+  const q = tSearch.value.trim().toLowerCase();
+  if (q) {
+    const hits = [];
+    for (const c of tree) {
+      if (c.name.toLowerCase().includes(q)) hits.push(h('button', { class: `chip cat ${sel.has(K(c.name)) ? 'on' : ''}`, onclick: () => { tSearch.value = ''; toggleCat(c); } }, c.name));
+      for (const s of c.subs) if (s.name.toLowerCase().includes(q))
+        hits.push(h('button', { class: `chip ${s.mine ? 'mine' : ''} ${sel.has(K(c.name, s.name)) ? 'on' : ''}`, onclick: () => toggleSub(c, s) }, s.name, h('small', {}, ` · ${c.name}`)));
+    }
+    tCats.replaceChildren(...hits);
+    const exact = tree.some(c => c.subs.some(s => s.name.toLowerCase() === q));
+    if (!exact) {
+      const r = addRow(open || tree[0].name); r.inp.value = tSearch.value.trim();
+      tPanel.replaceChildren(h('div', { class: 'hint' }, hits.length ? 'Нет точного совпадения — можно добавить свой тег:' : 'Такого тега нет — добавить свой?'), r.el);
+    } else tPanel.replaceChildren();
+  } else {
+    tCats.replaceChildren(...tree.map(c => {
+      const n = c.subs.filter(s => sel.has(K(c.name, s.name))).length;
+      return h('button', { class: `chip cat ${sel.has(K(c.name)) ? 'on' : ''} ${open === c.name ? 'open' : ''}`, onclick: () => toggleCat(c) },
+        c.name, n ? h('span', { class: 'n' }, String(n)) : '', ' ▾');
+    }));
+    const c = tree.find(x => x.name === open);
+    if (c) {
+      const r = addRow(c.name);
+      tPanel.replaceChildren(h('div', { class: 'panel' },
+        h('div', { class: 'panel-head' }, h('span', {}, 'Уточнить ', h('b', {}, c.name), ':'),
+          h('button', { class: 'link', onclick: () => { sel.delete(K(c.name)); c.subs.forEach(s => sel.delete(K(c.name, s.name))); open = null; renderTags(); save(); } }, 'убрать категорию')),
+        h('div', { class: 'chips' }, c.subs.map(s => h('button', {
+          class: `chip ${s.mine ? 'mine' : ''} ${sel.has(K(c.name, s.name)) ? 'on' : ''}`,
+          onclick: () => toggleSub(c, s),
+          oncontextmenu: e => { if (s.mine) { e.preventDefault(); if (confirm(`Удалить свой тег «${s.name}»?`)) removeCustom(c.name, s.name); } },
+        }, s.name))),
+        c.subs.some(s => s.mine) ? h('div', { class: 'hint', style: 'margin-top:6px' }, '★ — твои теги. Удалить: долгое нажатие.') : '',
+        r.el));
+    } else tPanel.replaceChildren();
+  }
+  const chosen = tree.filter(c => sel.has(K(c.name)));
+  tSum.replaceChildren(chosen.length
+    ? h('span', {}, h('span', { class: 'hint' }, 'Выбрано: '), chosen.map((c, i) => { const s = c.subs.filter(x => sel.has(K(c.name, x.name))).map(x => x.name); return [i ? ', ' : '', h('b', {}, c.name), s.length ? h('span', { class: 'hint' }, ` (${s.join(', ')})`) : '']; }))
+    : h('span', { class: 'hint' }, 'Выбери категории, внутри можно уточнить подтегом. Нет нужного — впиши в поиск и добавь.'));
+}
+// теги для поста: подтеги; категория — только если в ней не выбран ни один подтег
+function postTags() {
+  const out = [];
+  for (const c of tree) {
+    if (!sel.has(K(c.name))) continue;
+    const s = c.subs.filter(x => sel.has(K(c.name, x.name))).map(x => x.name);
+    out.push(...(s.length ? s : [c.name]));
+  }
+  return out;
+}
+
+// --- поле с «фишками» (франшиза, персонажи, языки) ---
+function chipsInput(box, ph) {
+  let vals = [];
+  const inp = h('input', { placeholder: ph });
+  const wrap = h('div', { class: 'chipin' });
+  const render = () => { wrap.replaceChildren(...vals.map((v, i) => h('button', { class: 'chip on', onclick: () => { vals.splice(i, 1); render(); save(); } }, v, ' ✕')), inp); };
+  const add = () => { const v = inp.value.replace(/,$/, '').trim(); if (v && !vals.includes(v)) vals.push(v); inp.value = ''; render(); save(); inp.focus(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } });
+  inp.addEventListener('blur', () => { if (inp.value.trim()) add(); });
+  box.append(wrap, h('div', { class: 'hint', style: 'margin-top:4px' }, 'Впиши и нажми Enter'));
+  render();
+  return { value: () => vals, set: v => { vals = v || []; render(); } };
+}
+const fr = chipsInput($('franchises'), 'Например: Gravity Falls');
+const ch = chipsInput($('characters'), 'Имя персонажа');
+const lg = chipsInput($('languages'), 'RU, EN…');
+
+// --- авторство: имя + роль ---
+const credBox = $('credits');
+const rows = h('div');
+credBox.append(rows, h('button', { class: 'btn dark small', onclick: () => { addCredit(); save(); } }, '＋ Добавить автора'));
+function addCredit(c = { name: '', role: '' }) {
+  const r = h('div', { class: 'crow' },
+    h('input', { class: 'c-name', placeholder: 'Имя', maxlength: 60, value: c.name, oninput: save }),
+    h('input', { class: 'c-role', placeholder: 'Роль', maxlength: 40, value: c.role, list: 'roles', oninput: save }),
+    h('button', { class: 'x', onclick: () => { r.remove(); save(); } }, '✕'));
+  rows.append(r);
+}
+const credits = () => [...rows.querySelectorAll('.crow')].map(r => [r.querySelector('.c-name').value.trim(), r.querySelector('.c-role').value.trim()]).filter(c => c[0]);
+
+// --- вид работы ---
+function setKind(k) {
+  kind = k;
+  document.querySelectorAll('#kind .seg').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $('gameBox').classList.toggle('hidden', k !== 'game');
+  $('charsField').classList.toggle('hidden', k === 'game');
+}
+document.querySelectorAll('#kind .seg').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.k); save(); }));
+
+// --- черновик ---
+function value() {
+  const g = kind === 'game';
+  return {
+    k: kind, t: $('title').value.trim(), s: $('series').value.trim(), tags: postTags(),
+    f: fr.value(), c: g ? [] : ch.value(), cr: credits(), u: $('link').value.trim(),
+    v: g ? $('version').value.trim() : '', e: g ? $('engine').value.trim() : '', l: g ? lg.value() : [],
+  };
+}
+let saveT;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const d = { ...value(), sel: [...sel], c: ch.value(), v: $('version').value, e: $('engine').value, l: lg.value() };
+    store.set('draft', JSON.stringify(d));
+  }, 400);
+}
+['title', 'series', 'version', 'engine', 'link'].forEach(id => $(id).addEventListener('input', save));
+
+function restore(d) {
+  setKind(d.k || 'comic');
+  $('title').value = d.t || ''; $('series').value = d.s || ''; $('link').value = d.u || '';
+  $('version').value = d.v || ''; $('engine').value = d.e || '';
+  fr.set(d.f); ch.set(d.c); lg.set(d.l);
+  sel.clear(); (d.sel || []).forEach(k => sel.add(k));
+  rows.replaceChildren(); (d.cr && d.cr.length ? d.cr : [['', 'переводчик']]).forEach(([name, role]) => addCredit({ name, role }));
+  open = null; renderTags();
+}
+
+$('clear').addEventListener('click', () => {
+  if (!confirm('Очистить форму?')) return;
+  restore({}); store.set('draft', '');
+});
+
+$('done').addEventListener('click', () => {
+  const v = value();
+  const json = JSON.stringify(v);
+  const bytes = new TextEncoder().encode(json).length;
+  if (bytes > 4000) { alert('Слишком много данных для одной формы (' + bytes + ' из 4000 байт). Сократи список персонажей или тегов.'); return; }
+  if (!tg || !tg.sendData) { alert('Открой форму через кнопку в боте'); return; }
+  tg.sendData(json);
+});
+
+(async () => {
+  try { custom = JSON.parse(await store.get('custom_tags') || '[]'); } catch (e) { custom = []; }
+  buildTree();
+  let d = {};
+  try { d = JSON.parse(await store.get('draft') || '{}'); } catch (e) {}
+  restore(d);
+})();
+</script>
+</body>
+</html>
