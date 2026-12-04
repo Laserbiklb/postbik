@@ -28,6 +28,9 @@ button { font:inherit; cursor:pointer; }
 .chip.open { outline:2px solid var(--red2); }
 .chip .n { background:var(--red); color:#fff; border-radius:999px; padding:0 6px; margin-left:5px; font-size:12px; }
 .chip small { color:var(--muted); }
+.sugg { margin-top:6px; }
+.sugg .chip { font-size:13px; padding:5px 10px; }
+.sugg .chip.hist::before { content:"↺ "; color:var(--muted); }
 .chip.mine::after { content:" ★"; color:var(--red2); }
 .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:8px; }
 .panel-head { display:flex; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:14px; }
@@ -72,9 +75,8 @@ button { font:inherit; cursor:pointer; }
 <div id="gameBox" class="hidden">
   <div class="grid2">
     <div class="field"><label class="l">Версия</label><input id="version" maxlength="40" placeholder="Например: 0.8b"></div>
-    <div class="field"><label class="l">Движок</label><input id="engine" maxlength="60" placeholder="Ren'Py, Unity…" list="engines"></div>
+    <div class="field"><label class="l">Движок</label><input id="engine" maxlength="60" placeholder="Ren'Py, Unity…"></div>
   </div>
-  <datalist id="engines"><option>Ren'Py</option><option>Unity</option><option>RPG Maker</option><option>Unreal Engine</option><option>Godot</option><option>HTML</option></datalist>
   <div class="field"><label class="l">Языки</label><div id="languages"></div></div>
 </div>
 
@@ -86,7 +88,6 @@ button { font:inherit; cursor:pointer; }
   <button class="btn" id="done">Готово</button>
 </div>
 
-<datalist id="roles"><option>художник</option><option>сценарист</option><option>автор</option><option>переводчик</option><option>редактор</option><option>тайпсеттер</option><option>клинер</option><option>аниматор</option><option>озвучка</option><option>монтаж</option></datalist>
 
 <script>
 // Теги скопированы из базы сайта pornmult. Свои теги хранятся в облаке Telegram (CloudStorage) и видны только тебе.
@@ -119,7 +120,72 @@ const store = {
     try { localStorage.setItem(key, val); } catch (e) {}
     if (tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') && val.length <= 4096) tg.CloudStorage.setItem(key, val, () => {});
   },
+  // то же, но ждёт подтверждения от Telegram (нужно перед закрытием формы)
+  setAsync(key, val) {
+    try { localStorage.setItem(key, val); } catch (e) {}
+    return new Promise(res => {
+      if (tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') && val.length <= 4096) {
+        const t = setTimeout(res, 1500);
+        tg.CloudStorage.setItem(key, val, () => { clearTimeout(t); res(); });
+      } else res();
+    });
+  },
 };
+
+// --- подсказки из прошлых постов ---
+const DEF = {
+  e: ["Ren'Py", 'Unity', 'RPG Maker', 'Unreal Engine', 'Godot', 'HTML'],
+  r: ['художник', 'сценарист', 'автор', 'переводчик', 'редактор', 'тайпсеттер', 'клинер', 'аниматор', 'озвучка', 'монтаж'],
+  l: ['RU', 'EN', 'UA'],
+};
+const hist = { f: [], c: [], a: [], r: [], e: [], l: [] }; // a — [имя, роль]
+const nm = x => Array.isArray(x) ? x[0] : x;
+function pool(k) {
+  const seen = new Set(), out = [];
+  for (const [v, isHist] of [...hist[k].map(x => [nm(x), true]), ...(DEF[k] || []).map(x => [x, false])]) {
+    const key = v.toLowerCase();
+    if (!seen.has(key)) { seen.add(key); out.push({ v, isHist }); }
+  }
+  return out;
+}
+function remember(k, vals) {
+  let list = hist[k];
+  for (const v of [...vals].reverse()) {
+    if (!nm(v)) continue;
+    list = list.filter(x => nm(x).toLowerCase() !== nm(v).toLowerCase());
+    list.unshift(v);
+  }
+  let s;
+  while ((s = JSON.stringify(list)).length > 4000) list.pop();
+  hist[k] = list;
+  return store.setAsync('h_' + k, s);
+}
+function forget(k, name) {
+  hist[k] = hist[k].filter(x => nm(x) !== name);
+  store.set('h_' + k, JSON.stringify(hist[k]));
+}
+// показывает подсказки под полем; onPick(значение) вызывается по нажатию
+function suggest(input, anchor, k, onPick, exclude = () => []) {
+  const box = h('div', { class: 'sugg chips hidden' });
+  anchor.after(box);
+  const render = () => {
+    const q = input.value.trim().toLowerCase();
+    const ex = new Set(exclude().map(x => x.toLowerCase()));
+    let items = pool(k).filter(o => !ex.has(o.v.toLowerCase()) && o.v.toLowerCase() !== q && (!q || o.v.toLowerCase().includes(q)));
+    if (q) items.sort((a, b) => b.v.toLowerCase().startsWith(q) - a.v.toLowerCase().startsWith(q));
+    items = items.slice(0, 8);
+    box.replaceChildren(...items.map(o => h('button', {
+      class: 'chip' + (o.isHist ? ' hist' : ''), type: 'button',
+      onpointerdown: e => { e.preventDefault(); onPick(o.v); setTimeout(render, 0); },
+      oncontextmenu: e => { if (o.isHist) { e.preventDefault(); if (confirm(`Убрать «${o.v}» из подсказок?`)) { forget(k, o.v); render(); } } },
+    }, o.v)));
+    box.classList.toggle('hidden', !items.length || document.activeElement !== input);
+  };
+  input.addEventListener('focus', render);
+  input.addEventListener('input', render);
+  input.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 150));
+  return render;
+}
 
 let kind = 'comic';
 let custom = []; // [{cat, name}]
@@ -237,7 +303,7 @@ function postTags() {
 }
 
 // --- поле с «фишками» (франшиза, персонажи, языки) ---
-function chipsInput(box, ph) {
+function chipsInput(box, ph, k) {
   let vals = [];
   const inp = h('input', { placeholder: ph });
   const wrap = h('div', { class: 'chipin' });
@@ -246,23 +312,33 @@ function chipsInput(box, ph) {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } });
   inp.addEventListener('blur', () => { if (inp.value.trim()) add(); });
   box.append(wrap, h('div', { class: 'hint', style: 'margin-top:4px' }, 'Впиши и нажми Enter'));
+  suggest(inp, wrap, k, v => { if (!vals.includes(v)) vals.push(v); inp.value = ''; render(); save(); inp.focus(); }, () => vals);
   render();
   return { value: () => vals, set: v => { vals = v || []; render(); } };
 }
-const fr = chipsInput($('franchises'), 'Например: Gravity Falls');
-const ch = chipsInput($('characters'), 'Имя персонажа');
-const lg = chipsInput($('languages'), 'RU, EN…');
+const fr = chipsInput($('franchises'), 'Например: Gravity Falls', 'f');
+const ch = chipsInput($('characters'), 'Имя персонажа', 'c');
+const lg = chipsInput($('languages'), 'RU, EN…', 'l');
+suggest($('engine'), $('engine'), 'e', v => { $('engine').value = v; save(); $('engine').blur(); });
 
 // --- авторство: имя + роль ---
 const credBox = $('credits');
 const rows = h('div');
 credBox.append(rows, h('button', { class: 'btn dark small', onclick: () => { addCredit(); save(); } }, '＋ Добавить автора'));
 function addCredit(c = { name: '', role: '' }) {
-  const r = h('div', { class: 'crow' },
-    h('input', { class: 'c-name', placeholder: 'Имя', maxlength: 60, value: c.name, oninput: save }),
-    h('input', { class: 'c-role', placeholder: 'Роль', maxlength: 40, value: c.role, list: 'roles', oninput: save }),
-    h('button', { class: 'x', onclick: () => { r.remove(); save(); } }, '✕'));
-  rows.append(r);
+  const nameIn = h('input', { class: 'c-name', placeholder: 'Имя', maxlength: 60, value: c.name, oninput: save });
+  const roleIn = h('input', { class: 'c-role', placeholder: 'Роль', maxlength: 40, value: c.role, oninput: save });
+  const r = h('div', { class: 'crow' }, nameIn, roleIn, h('button', { class: 'x', onclick: () => { r.remove(); hint.remove(); save(); } }, '✕'));
+  const hint = h('div');
+  rows.append(r, hint);
+  // имя: подставляет и роль, с которой человек был в прошлый раз
+  suggest(nameIn, hint, 'a', v => {
+    nameIn.value = v;
+    const last = hist.a.find(x => nm(x) === v);
+    if (last && last[1]) roleIn.value = last[1];
+    save(); nameIn.blur();
+  });
+  suggest(roleIn, hint, 'r', v => { roleIn.value = v; save(); roleIn.blur(); });
 }
 const credits = () => [...rows.querySelectorAll('.crow')].map(r => [r.querySelector('.c-name').value.trim(), r.querySelector('.c-role').value.trim()]).filter(c => c[0]);
 
@@ -309,18 +385,25 @@ $('clear').addEventListener('click', () => {
   restore({}); store.set('draft', '');
 });
 
-$('done').addEventListener('click', () => {
+$('done').addEventListener('click', async () => {
   const v = value();
   const json = JSON.stringify(v);
   const bytes = new TextEncoder().encode(json).length;
   if (bytes > 4000) { alert('Слишком много данных для одной формы (' + bytes + ' из 4000 байт). Сократи список персонажей или тегов.'); return; }
   if (!tg || !tg.sendData) { alert('Открой форму через кнопку в боте'); return; }
+  $('done').disabled = true; $('done').textContent = 'Отправляю…';
+  await Promise.all([
+    remember('f', v.f), remember('c', v.c), remember('a', v.cr),
+    remember('r', v.cr.map(c => c[1]).filter(Boolean)),
+    remember('e', v.e ? [v.e] : []), remember('l', v.l),
+  ]);
   tg.sendData(json);
 });
 
 (async () => {
   try { custom = JSON.parse(await store.get('custom_tags') || '[]'); } catch (e) { custom = []; }
   buildTree();
+  for (const k of Object.keys(hist)) { try { hist[k] = JSON.parse(await store.get('h_' + k) || '[]'); } catch (e) {} }
   let d = {};
   try { d = JSON.parse(await store.get('draft') || '{}'); } catch (e) {}
   restore(d);
