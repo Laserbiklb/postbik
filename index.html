@@ -406,6 +406,13 @@ $('done').addEventListener('click', async () => {
   for (const k of Object.keys(hist)) { try { hist[k] = JSON.parse(await store.get('h_' + k) || '[]'); } catch (e) {} }
   let d = {};
   try { d = JSON.parse(await store.get('draft') || '{}'); } catch (e) {}
+  // бот передаёт номер черновика в адресе (?d=…): если он сменился — в боте начат новый пост, форму очищаем
+  const did = new URLSearchParams(location.search).get('d');
+  const known = await store.get('draft_id');
+  if (did !== null && did !== known) {
+    if (known !== '') { d = {}; store.set('draft', ''); } // при самом первом запуске ничего не стираем
+    store.set('draft_id', did);
+  }
   restore(d);
 })();
 </script>
