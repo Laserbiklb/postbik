@@ -410,7 +410,7 @@ $('done').addEventListener('click', async () => {
   const did = new URLSearchParams(location.search).get('d');
   const known = await store.get('draft_id');
   if (did !== null && did !== known) {
-    if (known !== '') { d = {}; store.set('draft', ''); } // при самом первом запуске ничего не стираем
+    if (!(known === '' && did === '0')) { d = {}; store.set('draft', ''); } // d=0 — новых постов ещё не начинали, черновик не трогаем
     store.set('draft_id', did);
   }
   restore(d);
